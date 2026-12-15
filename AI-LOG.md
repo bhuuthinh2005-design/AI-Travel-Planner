@@ -47,6 +47,25 @@ not use and why. Written in English.
   - Editing a test or CI to turn the break green: the fix reverted the code, the contract and tests were untouched.
 - **How we checked:** Actions runs and the ruleset JSON (`/rulesets/28160483`) list the four required checks.
 
+## Entry 3: PA#3 dataset, backend validator, search, groups, seven tools, agent loop, confirmations, UI and CLI
+
+- **Tool:** Antigravity (Gemini 4 Neon) in local workspace `/home/quanan/Projects/AI-Travel-Planner`.
+- **Used for:** dataset loader (`lib/dataset.ts`), 5-rule backend validator + schema check (`lib/schedule-validator.ts`), search/detail API (`lib/search.ts`, `app/api/places/**`), session auth + groups + invite links + Rule P1 personal caps (`docs/contract/groups.md`, `lib/groups.ts`, `app/api/groups/**`), seven session-bound JSON tools (`lib/tools.ts`, `lib/weather.ts`), agent loop with 2-repair / 12-tool / 90s limits (`lib/agent.ts`, `lib/llm.ts`), two-confirmation plan API + draft isolation (`lib/plans-service.ts`, `app/api/plans/**`), CLI runner (`lib/agent-cli.ts`, `scripts/run-agent.mjs`), Web UI (`app/components/TravelPlannerApp.tsx`), and unit/contract tests (`tests/unit/*`, `tests/contract/*`).
+- **Prompt (summary):** Provided PA#3 rubric, class brief (sections 3–7), milestones document, published `travel-eval-2026-12-10.zip` (`eval.mjs` + `dev-set/`), and product owners' `data/`. Instructed to follow `CLAUDE.md`, keep `eval.mjs` and `data/` byte-for-byte, and commit tests with each part.
+- **Changed:**
+  - **Shared data mismatch caught early:** the initial downloaded `atp-data-export.zip` was an older export missing `checked_at`, causing `eval.mjs --check-data` to fail on all 150 places. We replaced it with the official product owners' `data/` at commit `50d277c` (`DuyITLOR/ai-travel-planner`) plus `dev-set/weather.json`, verified `PASS` with 0 warnings and byte-for-byte `cmp`.
+  - **Model selection & reliability:** we initially configured Google AI Studio (`gemini-4-hydrogen`), which returned `HTTP 503 UNAVAILABLE` under high demand during live testing and caused latencies above 25 s. We switched `LLM_MODEL` to `deepseek-chat` (`https://api.deepseek.com`), dropping p90 latency on `dev-set/` to `3.38 s` (`0` over-budget plans, `108/108` valid tool calls).
+  - **TypeScript 6.0 strict CLI & CSS imports:** `next build` failed under TS 6's `noUncheckedSideEffectImports` on `import "./globals.css"` (fixed by adding `types/css.d.ts`), and `tsc` inside `scripts/run-agent.mjs` failed with `TS5112` / `TS5107` when compiling CLI files next to `tsconfig.json` (fixed by passing `--ignoreConfig --ignoreDeprecations 6.0`).
+  - **Budget-aware prompt & travel-time start offset:** the first real `dev-set/` run had 3 failures (`d05` 630k vs 600k cap, `d10` starting first stop at `08:00` without adding the 6-minute travel time from `p004`, and `d11` 2.2M vs 2.0M total). We exposed `earliestStartAsFirstStopOfDay` derived strictly from `get_travel_time` and dropped mutually unaffordable unpinned pairs using `get_menu` prices before scheduling; the re-run passed **12/12** (`0` violations).
+  - **Preserving PA#2 contract tests:** kept `lib/store.ts` and `lib/save-plan.ts` untouched for PA#2 seed plans (`p-1`..`p-3`) while routing PA#3 app plans in `app/api/plans/[planId]/save/route.ts` to the full 5-rule shared-data validator.
+- **Rejected:**
+  - **Trusting `args.member` in `get_profile`:** rejected reading any arbitrary user from model arguments; `lib/tools.ts` validates the `member` string for `eval.mjs` structure compliance but derives identity and group membership exclusively from the authenticated `ToolSessionContext`, returning only anonymized IDs and interests (never display names or emails).
+  - **Letting the model compute or override `perPersonCost`:** rejected using any monetary figure returned by the LLM; `lib/agent.ts` ignores model-supplied cost fields and computes VND integers solely via `compute_cost` (`lib/schedule-validator.ts`).
+  - **Formatting `eval.mjs`, `data/`, or `dev-set/` with Prettier/ESLint:** rejected letting formatters modify published files; added them to `.prettierignore` and `eslint.config.mjs` ignores so every published file stays byte-for-byte identical.
+  - **Adding `ticket_price_vnd` on top of menu items:** rejected double-counting entry tickets after reading `eval.mjs` and `data/README.md` (entry tickets are menu items of kind `"ticket"`).
+- **Model & cost per plan:** `deepseek-chat` via DeepSeek API (cap `5 USD` prepaid). Measured across 12 dev-set requests: `36,331` prompt + `8,528` completion tokens (`3,028` in / `711` out per plan) = `~$0.00115 USD/plan` at cache-miss rates (`$0.28/1M` in, `$0.42/1M` out).
+- **How we checked:** `npm run check` (`eslint`, `prettier`, `tsc`, `53/53` Vitest tests offline with fake models); `npm run build` + `grep` scan of `.next/static/` confirming zero secrets in client JS; real `dev-set/` run scored with byte-for-byte `eval.mjs` (`PASS`, 0 violations, 108/108 tool structure, p90 `3.38 s`).
+
 ## Secrets
 
 - No secret has been committed. `.env` is git-ignored; `.env.example` has no values.
