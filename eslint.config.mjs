@@ -12,6 +12,7 @@ export default tseslint.config(
       "data/**",
       "dev-set/**",
       "runs/**",
+      ".agent-dist/**",
     ],
   },
   js.configs.recommended,

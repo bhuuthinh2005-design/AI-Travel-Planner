@@ -8,3 +8,4 @@ next-env.d.ts
 !.env.example
 .claude/settings.local.json
 .runtime-data/
+.agent-dist/
