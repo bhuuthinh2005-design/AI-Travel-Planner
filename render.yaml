@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: ai-travel-planner
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build
+    startCommand: npm run start
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: LLM_MODEL
+        value: gemini-2.5-flash
+      - key: LLM_MONTHLY_SPEND_CAP_USD
+        value: "0"
+      - key: LLM_API_KEY
+        sync: false
