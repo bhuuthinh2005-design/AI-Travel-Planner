@@ -786,18 +786,33 @@ export async function buildScheduleStage2(options: {
     }
   }
 
+  // Using only get_menu results, keep unpinned places whose combined minimum item prices fit the per-person limit
+  const perPersonLimit = effectivePerPersonCap(options.session);
+  const affordableChosen: ToolPlaceItem[] = [];
+  let minCostAccum = 0;
+  for (const place of chosenPlaces) {
+    const items = menusByPlace[place.id] ?? [];
+    const cheapest = items.length > 0 ? Math.min(...items.map((m) => m.price_vnd)) : 0;
+    const isPinned = pinnedList.includes(place.id);
+    if (isPinned || minCostAccum + cheapest <= perPersonLimit) {
+      affordableChosen.push(place);
+      minCostAccum += cheapest;
+    }
+  }
+  const activePlaces = affordableChosen.length >= dates.length ? affordableChosen : chosenPlaces;
+
   // Fetch motorbike travel times via get_travel_time tool
   const travelPairs: Record<string, number> = {};
   const neededHops: [string, string][] = [];
   if (dates.length === 1) {
-    for (let i = 0; i < chosenPlaces.length; i++) {
-      const from = i === 0 ? startingPoint : chosenPlaces[i - 1].id;
-      const to = chosenPlaces[i].id;
+    for (let i = 0; i < activePlaces.length; i++) {
+      const from = i === 0 ? startingPoint : activePlaces[i - 1].id;
+      const to = activePlaces[i].id;
       if (from !== to) neededHops.push([from, to]);
     }
   } else {
-    for (let i = 0; i < chosenPlaces.length; i++) {
-      const to = chosenPlaces[i].id;
+    for (let i = 0; i < activePlaces.length; i++) {
+      const to = activePlaces[i].id;
       if (startingPoint !== to) neededHops.push([startingPoint, to]);
     }
   }
@@ -806,7 +821,7 @@ export async function buildScheduleStage2(options: {
     const key = `${from}->${to}`;
     if (Object.hasOwn(travelPairs, key)) continue;
     // Keep 2 calls for compute_cost & validate_plan unless already out of calls
-    if (runner.remainingCalls() <= 2 && chosenPlaces.length <= 2) break;
+    if (runner.remainingCalls() <= 2 && activePlaces.length <= 2) break;
     const tRes = await runner.call(
       "get_travel_time",
       { from, to },
@@ -859,25 +874,36 @@ export async function buildScheduleStage2(options: {
     if (attempt > 0) repairRounds = attempt;
     if (!runner.checkTimeLimit()) break;
 
-    const placesPayload = chosenPlaces.map((p) => ({
-      id: p.id,
-      name: p.name,
-      setting: p.setting,
-      pinned: pinnedList.includes(p.id),
-      hoursForDates: Object.fromEntries(
-        dates.map((d) => [d, p.openingHours?.[weekdayOfDate(d)] ?? []]),
-      ),
-      menu: menusByPlace[p.id] ?? [],
-    }));
+    const placesPayload = activePlaces.map((p) => {
+      const fromStartMin =
+        startingPoint === p.id ? 0 : (travelPairs[`${startingPoint}->${p.id}`] ?? null);
+      const earliestFirstStopStart =
+        fromStartMin !== null ? formatMinutes(fromMin + fromStartMin) : null;
+      const menu = menusByPlace[p.id] ?? [];
+      const minPrice = menu.length > 0 ? Math.min(...menu.map((m) => m.price_vnd)) : null;
+      return {
+        id: p.id,
+        name: p.name,
+        setting: p.setting,
+        pinned: pinnedList.includes(p.id),
+        cheapestItemPriceVnd: minPrice,
+        travelFromStartingPointMin: fromStartMin,
+        earliestStartAsFirstStopOfDay: earliestFirstStopStart,
+        hoursForDates: Object.fromEntries(
+          dates.map((d) => [d, p.openingHours?.[weekdayOfDate(d)] ?? []]),
+        ),
+        menu,
+      };
+    });
 
     const schedulePrompt = [
       "You are AI Travel Planner. Build a valid JSON schedule using ONLY the tool data below.",
       "Strict rules (checked by code):",
-      "1. Every requested date in dates must have at least 1 stop.",
-      "2. Each stop must be within requested hours (from..to) AND inside one opening period for that date.",
-      "3. Gap from startingPoint at hours.from to first stop of each day, and between consecutive stops, must be >= travelMinutes.",
-      "4. At EVERY stop, every member must choose at least one menu item from that place's menu (omitting 'for' means all members choose it).",
-      "5. Keep every member's sum of item prices <= maxPerPersonVnd and total across all members <= groupTotalVnd (if group). Do NOT include perPersonCost; code calculates money.",
+      "1. Every requested date in dates must have at least 1 stop. Pick 2 stops on a day ONLY if the sum of their cheapestItemPriceVnd is <= maxPerPersonVnd; otherwise pick ONLY 1 stop whose cheapestItemPriceVnd <= maxPerPersonVnd.",
+      "2. Each stop must be within requested hours (from..to) AND strictly inside ONE opening period for that date.",
+      "3. On EVERY date, the first stop MUST start at or after earliestStartAsFirstStopOfDay (hours.from + travelFromStartingPointMin). Between consecutive stops A -> B on the same day, B.start - A.end MUST be >= TravelMinutes['A->B'].",
+      "4. At EVERY stop, every member must choose at least one menu item from that place's menu (omitting 'for' means all members choose it). Choose affordable items when budget is tight.",
+      "5. CRITICAL BUDGET CHECK: Across ALL dates combined, the sum of chosen item prices per person MUST be <= maxPerPersonVnd (and total across all members <= groupTotalVnd if group). NEVER keep two stops if their combined item prices exceed maxPerPersonVnd — drop one stop instead. Do NOT include perPersonCost; code calculates money.",
       "6. Do not schedule an outdoor place during any hour with rain > 60% inside the 7-day forecast.",
       pinnedList.length > 0
         ? `7. MUST include all pinned places: ${JSON.stringify(pinnedList)}.`
@@ -890,7 +916,7 @@ export async function buildScheduleStage2(options: {
       `TravelMinutes: ${JSON.stringify(travelPairs)}`,
       `PlacesAndMenus: ${JSON.stringify(placesPayload)}`,
       lastErrorsForPrompt.length > 0
-        ? `PREVIOUS DRAFT FAILED VALIDATION. Fix ALL of these violations:\n${lastErrorsForPrompt.join("\n")}`
+        ? `PREVIOUS DRAFT FAILED VALIDATION. Fix ALL of these violations (if OVER_AMOUNT/OVER_CAP/OVER_TOTAL, remove an expensive stop or pick cheaper items):\n${lastErrorsForPrompt.join("\n")}`
         : "",
     ]
       .filter(Boolean)

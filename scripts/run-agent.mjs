@@ -19,6 +19,7 @@ const tscBin = join(root, "node_modules", ".bin", "tsc");
 execFileSync(
   tscBin,
   [
+    "--ignoreConfig",
     join(root, "lib", "agent-cli.ts"),
     "--outDir",
     outDir,
@@ -26,8 +27,12 @@ execFileSync(
     "commonjs",
     "--moduleResolution",
     "node",
+    "--ignoreDeprecations",
+    "6.0",
     "--target",
     "ES2022",
+    "--types",
+    "node",
     "--esModuleInterop",
     "--skipLibCheck",
     "--resolveJsonModule",

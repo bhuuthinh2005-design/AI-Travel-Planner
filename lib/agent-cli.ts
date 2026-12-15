@@ -134,6 +134,11 @@ export async function runAgentBatch(options: {
       violations: s2.violations.length,
       limitWarning: s2.limitWarning,
     });
+    if (process.env.NODE_ENV !== "test") {
+      console.error(
+        `[${i + 1}/${requests.length}] ${req.id}: stops=${s2.stops.length} calls=${s2.toolLog.length} seconds=${seconds}s violations=${s2.violations.length}`,
+      );
+    }
 
     if (options.delayBetweenRequestsMs && i + 1 < requests.length) {
       await new Promise((r) => setTimeout(r, options.delayBetweenRequestsMs));
