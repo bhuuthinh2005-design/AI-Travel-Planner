@@ -3,3 +3,7 @@ node_modules
 coverage
 package-lock.json
 next-env.d.ts
+eval.mjs
+data
+dev-set
+runs

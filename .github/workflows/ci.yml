@@ -7,7 +7,7 @@ on:
   pull_request:
   push:
     branches: [main]
-    tags: ["pa2"]
+    tags: ["pa2", "pa3"]
 
 permissions:
   contents: read

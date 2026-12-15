@@ -35,3 +35,7 @@ code computes money and validates. Brief: one wrong plan reaches all members and
 - Never commit `.env` or any value from it; never paste a key into chat, code, logs or tests.
 - Never send names or email addresses to a model, only places and interests.
 - Never skip hooks or force-push (`--no-verify`, `--force`).
+- Never edit `eval.mjs`, `data/*`, or `dev-set/*`; keep published eval and shared data byte-for-byte.
+- Never let a tool read user or group identity from model arguments; always derive user and group from the authenticated session.
+- Never share a draft before explicit Save, including when a limit warning is shown.
+- Never mismatch `toolCalls` and `seconds` in `plans.jsonl` against `tool-log.jsonl`.
