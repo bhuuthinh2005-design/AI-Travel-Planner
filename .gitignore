@@ -9,3 +9,5 @@ next-env.d.ts
 .claude/settings.local.json
 .runtime-data/
 .agent-dist/
+ci-runs/
+marking.env
