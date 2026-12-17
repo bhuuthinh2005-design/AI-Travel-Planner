@@ -12,6 +12,7 @@ export default tseslint.config(
       "data/**",
       "dev-set/**",
       "runs/**",
+      "ci-runs/**",
       ".agent-dist/**",
     ],
   },

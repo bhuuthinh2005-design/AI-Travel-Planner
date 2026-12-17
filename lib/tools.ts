@@ -55,6 +55,23 @@ export interface ToolSessionContext {
   /** False in CLI/eval mode (reads data/weather.json only); true on live deployment. */
   useLiveWeather: boolean;
   weatherOverride?: Map<string, WeatherDay>;
+  /** Known user display names / emails to strip if echoed inside free-text interests. */
+  redactedStrings?: string[];
+}
+
+const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+const PHONE_RE = /\b(?:\+84|0)\d{8,10}\b/g;
+
+export function redactPiiText(text: string, extraSecrets: readonly string[] = []): string {
+  let out = text.replace(EMAIL_RE, "[redacted-email]").replace(PHONE_RE, "[redacted-phone]");
+  for (const s of extraSecrets) {
+    const trimmed = s.trim();
+    if (trimmed.length >= 3) {
+      const escaped = trimmed.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      out = out.replace(new RegExp(escaped, "gi"), "[redacted-name]");
+    }
+  }
+  return out;
 }
 
 export interface ToolExecutionResult {
@@ -176,7 +193,9 @@ export async function executeTool(
       const allowedIds = Object.keys(session.memberInterests);
       const profiles = allowedIds.map((id) => ({
         memberId: id,
-        interests: session.memberInterests[id] ?? [],
+        interests: (session.memberInterests[id] ?? []).map((item) =>
+          redactPiiText(item, session.redactedStrings),
+        ),
         visitedPlaces: session.visitedPlaceIds[id] ?? [],
       }));
       return {

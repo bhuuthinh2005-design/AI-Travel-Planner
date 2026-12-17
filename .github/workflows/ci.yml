@@ -1,13 +1,14 @@
 name: CI
 
-# Runs on every pull request and on pushes to main. The four jobs below are the required
-# status checks of the protected main branch (names: lint, format, typecheck, test).
-# Each job runs exactly the npm script documented in README.md.
+# Runs on every pull request, pushes to main, release tags, and manual dispatch.
+# The five jobs below are the required status checks of the protected main branch
+# (names: lint, format, typecheck, test, eval).
 on:
   pull_request:
   push:
     branches: [main]
-    tags: ["pa2", "pa3"]
+    tags: ["pa2", "pa3", "pa4"]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -48,3 +49,37 @@ jobs:
         with: { node-version-file: .nvmrc, cache: npm }
       - run: npm ci
       - run: npm test
+
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+      LLM_MODEL: deepseek-chat
+      LLM_BASE_URL: https://api.deepseek.com
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .nvmrc, cache: npm }
+      - run: npm ci
+      - name: Verify published shared data integrity
+        run: node eval.mjs --data data --check-data
+      - name: Run agent on published dev-set (real model) and score with eval.mjs
+        run: |
+          test -n "$LLM_API_KEY"
+          npm run agent -- --data data --requests dev-set/requests.jsonl --out ci-runs/dev
+          node eval.mjs --data data --requests dev-set/requests.jsonl \
+            --plans ci-runs/dev/plans.jsonl --tools ci-runs/dev/tool-log.jsonl \
+            --json ci-runs/dev/eval-summary.json
+      - name: Run agent on team own-set (real model) and score with eval.mjs
+        run: |
+          npm run agent -- --data data --requests own-set/requests.jsonl --out ci-runs/own
+          node eval.mjs --data data --requests own-set/requests.jsonl \
+            --plans ci-runs/own/plans.jsonl --tools ci-runs/own/tool-log.jsonl \
+            --json ci-runs/own/eval-summary.json
+      - name: Upload eval run artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-runs-${{ github.run_id }}
+          path: ci-runs/

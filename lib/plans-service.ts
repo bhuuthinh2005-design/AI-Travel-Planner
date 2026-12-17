@@ -59,6 +59,8 @@ export function buildSessionContextForPlan(
     }
   }
 
+  const redactedStrings = Object.values(state.users).flatMap((u) => [u.displayName, u.email]);
+
   return {
     sessionMemberId: budget.kind === "individual" ? "me" : user.id,
     sessionGroupId: plan.groupId,
@@ -72,6 +74,7 @@ export function buildSessionContextForPlan(
       budget,
     },
     useLiveWeather,
+    redactedStrings,
   };
 }
 

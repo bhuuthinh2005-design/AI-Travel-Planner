@@ -16,16 +16,18 @@ npm run start     # serve production build
 
 ## Checks: one command each (CI runs exactly these)
 
-| Check        | Command                | CI job      |
-| ------------ | ---------------------- | ----------- |
-| Lint         | `npm run lint`         | `lint`      |
-| Format check | `npm run format:check` | `format`    |
-| Type check   | `npm run typecheck`    | `typecheck` |
-| Tests        | `npm test`             | `test`      |
-| All of them  | `npm run check`        | (all jobs)  |
+| Check        | Command                                                                                              | CI job      |
+| ------------ | ---------------------------------------------------------------------------------------------------- | ----------- |
+| Lint         | `npm run lint`                                                                                       | `lint`      |
+| Format check | `npm run format:check`                                                                               | `format`    |
+| Type check   | `npm run typecheck`                                                                                  | `typecheck` |
+| Tests        | `npm test`                                                                                           | `test`      |
+| Eval gate    | `npm run agent` + `node eval.mjs` on `dev-set/requests.jsonl` (12) and `own-set/requests.jsonl` (12) | `eval`      |
+| Offline all  | `npm run check`                                                                                      | (first 4)   |
 
-`npm run format` rewrites files to the Prettier style. `main` is protected: the four jobs above are
-required status checks, so a pull request cannot merge while any of them is red.
+`npm run format` rewrites files to the Prettier style. `main` is protected: the five jobs above
+(`lint`, `format`, `typecheck`, `test`, `eval`) are required status checks, so a pull request cannot
+merge while any of them is red.
 
 ## Shared place data
 
@@ -52,9 +54,15 @@ node eval.mjs --data data --requests dev-set/requests.jsonl \
   --plans runs/dev/plans.jsonl --tools runs/dev/tool-log.jsonl
 ```
 
-Latest committed dev-set run (`runs/dev/`, model `deepseek-chat`): **PASS** — 12/12 plans valid,
-0 over budget, 0 violations, 100.0% (108/108) valid tool calls, p90 latency `3.38 s`, slowest
-`3.59 s`, max tool calls `10/12`.
+Run the team's 12 adversarial, look-alike, paired, and boundary requests (`own-set/requests.jsonl`):
+
+```bash
+npm run agent -- --data data --requests own-set/requests.jsonl --out ci-runs/own
+node eval.mjs --data data --requests own-set/requests.jsonl \
+  --plans ci-runs/own/plans.jsonl --tools ci-runs/own/tool-log.jsonl
+```
+
+Latest dev-set and own-set results (3 repeated runs of the same commit) are reported in `PA4.md`.
 
 ## Contracts
 
@@ -64,10 +72,14 @@ Latest committed dev-set run (`runs/dev/`, model `deepseek-chat`): **PASS** — 
 
 ## Secrets, model, and cost per plan
 
-- Copy `.env.example` to `.env`; never commit it. Keys stay strictly in server code (`lib/llm.ts`),
-  never in `NEXT_PUBLIC_*` or browser bundles.
-- **Model:** `deepseek-chat` via DeepSeek API (`https://api.deepseek.com/chat/completions`, OpenAI-compatible
-  JSON mode), configured via `LLM_MODEL` and `LLM_BASE_URL` (also supports Google AI Studio Gemini models).
+- Copy `.env.example` to `.env`; never commit `.env` or `marking.env`. Keys stay strictly in server
+  code (`lib/llm.ts`), never in `NEXT_PUBLIC_*` or browser bundles.
+- **Model host (for held-out container proxy):** `api.deepseek.com` (`https://api.deepseek.com/chat/completions`)
+- **Model:** `deepseek-chat` via DeepSeek API (OpenAI-compatible JSON mode), configured via
+  `LLM_API_KEY`, `LLM_MODEL=deepseek-chat`, and `LLM_BASE_URL=https://api.deepseek.com` (also
+  supports Google AI Studio Gemini models).
+- **Environment variables needed by `npm run agent` (`marking.env`):** `LLM_API_KEY`,
+  `LLM_MODEL`, `LLM_BASE_URL`.
 - **Spending cap:** prepaid API balance capped at `5 USD` (`LLM_MONTHLY_SPEND_CAP_USD=5`, no auto-recharge).
 - **Cost of one plan (measured on `dev-set/`, 12 plans):**
   - Total tokens across 12 plans: `36,331` input tokens + `8,528` output tokens.
