@@ -2,14 +2,30 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { ScheduleStop, ScheduleViolation } from "./schedule-validator";
 
+export type UserRole = "member" | "business" | "admin";
+
 export interface UserAccount {
   id: string;
   email: string;
   password: string;
   displayName: string;
   token: string;
+  role?: UserRole;
   interests: string[];
   visitedPlaceIds: string[];
+}
+
+export interface AppPost {
+  id: string;
+  authorId: string;
+  kind: "moment" | "promotional";
+  placeId: string | null;
+  title: string;
+  body: string;
+  status: "approved" | "pending";
+  createdAt: string;
+  approvedAt: string | null;
+  approvedBy: string | null;
 }
 
 export interface GroupMember {
@@ -102,6 +118,7 @@ export interface AppState {
   plans: Record<string, AppPlan>;
   runLogs: Record<string, AgentRunLog>;
   idempotency: Record<string, IdempotencyRecord>;
+  posts: Record<string, AppPost>;
 }
 
 export function createSeedAppState(): AppState {
@@ -148,7 +165,28 @@ export function createSeedAppState(): AppState {
       password: "demo-pass-outsider",
       displayName: "Outsider (Demo)",
       token: "tok-demo-outsider",
+      role: "member",
       interests: ["food", "nightlife"],
+      visitedPlaceIds: [],
+    },
+    {
+      id: "u-business",
+      email: "business.demo@atp.example",
+      password: "demo-pass-business",
+      displayName: "Business Partner (Demo)",
+      token: "tok-demo-business",
+      role: "business",
+      interests: ["food"],
+      visitedPlaceIds: [],
+    },
+    {
+      id: "u-admin",
+      email: "admin.demo@atp.example",
+      password: "demo-pass-admin",
+      displayName: "Admin (Demo)",
+      token: "tok-demo-admin",
+      role: "admin",
+      interests: ["culture"],
       visitedPlaceIds: [],
     },
   ];
@@ -183,6 +221,7 @@ export function createSeedAppState(): AppState {
     plans: {},
     runLogs: {},
     idempotency: {},
+    posts: {},
   };
 }
 
@@ -200,6 +239,7 @@ export function getAppState(): AppState {
       try {
         const parsed = JSON.parse(readFileSync(filePath, "utf8")) as AppState;
         if (parsed && parsed.users && parsed.groups) {
+          parsed.posts ??= {};
           globalStore.__atpAppState = parsed;
           return globalStore.__atpAppState;
         }
